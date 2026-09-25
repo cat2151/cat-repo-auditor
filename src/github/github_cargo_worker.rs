@@ -9,7 +9,8 @@ use crate::{
 
 use super::{
     inspect_auto_update_after_recheck, phase3_worker_count, should_skip_auto_update_for_repo,
-    AutoUpdateAfterRecheck, AutoUpdateLaunchRequest, CargoCheckFields, FetchProgress, RepoInfo,
+    AutoUpdateAfterRecheck, AutoUpdateLaunchRequest, AutoUpdateSkipReason, CargoCheckFields,
+    FetchProgress, RepoInfo,
 };
 
 /// Cargo check の状態とログ用の説明材料を保持する。
@@ -311,6 +312,10 @@ pub(super) fn spawn_background_cargo_checks(
                             "x {} not run: self auto-update is disabled; run `catrepo update` manually",
                             result.full_name
                         )));
+                        let _ = tx.send(FetchProgress::AutoUpdateSkipped {
+                            name: result.name.clone(),
+                            reason: AutoUpdateSkipReason::SelfRepo,
+                        });
                         collected.push(result);
                         continue;
                     }
@@ -372,6 +377,10 @@ pub(super) fn spawn_background_cargo_checks(
                                 "x {} not run: cargo install recheck failed",
                                 result.full_name
                             )));
+                            let _ = tx.send(FetchProgress::AutoUpdateSkipped {
+                                name: result.name.clone(),
+                                reason: AutoUpdateSkipReason::RecheckFailed,
+                            });
                         }
                         AutoUpdateAfterRecheck::NotOldBeforeRecheck => {}
                     }
@@ -381,6 +390,7 @@ pub(super) fn spawn_background_cargo_checks(
             }
         });
 
+        let _ = tx.send(FetchProgress::CargoChecksSettled);
         let _ = tx.send(FetchProgress::PhaseProgress {
             tag: "cgo",
             cur: 0,

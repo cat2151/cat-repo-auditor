@@ -172,6 +172,15 @@ pub struct AutoUpdateLaunchRequest {
     pub remote_hash: String,
 }
 
+/// 自動 update を起動しなかった理由。NG 一覧で、手作業が要る理由として見せる。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AutoUpdateSkipReason {
+    /// cat-repo-auditor 自身は自動 update しない。
+    SelfRepo,
+    /// recheck で installed hash を取得できなかった。
+    RecheckFailed,
+}
+
 /// 1 repo 分の cargo check 結果。`RepoInfo` の cargo_* フィールドへそのまま反映する。
 ///
 /// worker --> UI --> history と同じ組を持ち回るため、まとめて 1 つの型にしている。
@@ -244,5 +253,11 @@ pub enum FetchProgress {
         fields: CargoCheckFields,
     },
     RequestAutoUpdateLaunch(AutoUpdateLaunchRequest),
+    AutoUpdateSkipped {
+        name: String,
+        reason: AutoUpdateSkipReason,
+    },
+    /// 全 repo の cargo check と、それに続く自動 update の起動判断が出揃った。
+    CargoChecksSettled,
     Done(anyhow::Result<(Vec<RepoInfo>, RateLimit)>),
 }

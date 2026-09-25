@@ -24,8 +24,8 @@ use phase3::{
 };
 
 pub use types::{
-    AutoUpdateLaunchRequest, CargoCheckFields, FetchProgress, GitTrackingStatus, IssueOrPr,
-    LocalStatus, RateLimit, RepoInfo,
+    AutoUpdateLaunchRequest, AutoUpdateSkipReason, CargoCheckFields, FetchProgress,
+    GitTrackingStatus, IssueOrPr, LocalStatus, RateLimit, RepoInfo,
 };
 
 // ──────────────────────────────────────────────

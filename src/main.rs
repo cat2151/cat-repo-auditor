@@ -38,7 +38,7 @@ use ratatui::{
 use std::{io, sync::mpsc, time::SystemTime};
 
 use crate::{
-    app::{App, READY_MSG},
+    app::{App, CargoAutoUpdateNote, READY_MSG},
     config::Config,
     github::{AutoUpdateLaunchRequest, FetchProgress, RepoInfo},
     github_local::{
@@ -190,9 +190,11 @@ fn drain_cargo_hash_poll_channel(app: &mut App, rx: &mpsc::Receiver<CargoHashPol
                     } else {
                         false
                     };
+                app.refresh_cargo_ng();
 
                 if matched_remote {
                     app.stop_cargo_hash_polling(&name);
+                    app.resolve_cargo_auto_update(&name);
                     if let Some(repo_full_name) = repo_full_name {
                         persist_log_line(
                             app,
@@ -214,6 +216,12 @@ fn drain_cargo_hash_poll_channel(app: &mut App, rx: &mpsc::Receiver<CargoHashPol
                         }
                     }
                 } else if app.finish_cargo_hash_poll_attempt_at(&name, now) {
+                    if auto_update_poll {
+                        app.report_cargo_auto_update_unresolved(
+                            &name,
+                            CargoAutoUpdateNote::UnresolvedAfterUpdate,
+                        );
+                    }
                     if let Some(repo_full_name) = repo_full_name {
                         persist_log_line(
                             app,
@@ -265,6 +273,12 @@ fn start_due_cargo_hash_polls(app: &mut App, tx: &mpsc::Sender<CargoHashPollEven
     let now = SystemTime::now();
     for expired_poll in app.take_expired_cargo_hash_polls_at(now) {
         let repo_name = expired_poll.repo_name;
+        if expired_poll.after_auto_update {
+            app.report_cargo_auto_update_unresolved(
+                &repo_name,
+                CargoAutoUpdateNote::UnresolvedAfterUpdate,
+            );
+        }
         if let Some(repo) = app.repos.iter().find(|repo| repo.name == repo_name) {
             let repo_full_name = repo.full_name.clone();
             let installed_hash = repo.cargo_installed_hash.clone();
@@ -335,6 +349,7 @@ where
         messages.push(String::from(
             "update の起動に失敗したため、1分後の installed hash 確認は開始しません。",
         ));
+        app.report_cargo_auto_update_unresolved(&request.name, CargoAutoUpdateNote::LaunchFailed);
     }
     append_auto_update_log(&request.full_name, messages);
     persist_log(app, make_x_log_line(&request.full_name, &feedback.log_msg));
@@ -414,6 +429,7 @@ fn main() -> Result<()> {
         drain_fetch_channel(&mut app, &mut fetch_rx);
         drain_cargo_hash_poll_channel(&mut app, &cargo_hash_poll_rx);
         start_due_cargo_hash_polls(&mut app, &cargo_hash_poll_tx);
+        app.try_auto_open_cargo_ng();
 
         terminal.draw(|f| {
             app.term_height = f.area().height as usize;

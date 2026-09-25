@@ -407,6 +407,11 @@ fn run_auto_update_launch_request_with_failure_skips_polling() {
             "update の起動に失敗したため、1分後の installed hash 確認は開始しません。"
         ))
     );
+    assert_eq!(
+        app.cargo_auto_update_notes.get("repo"),
+        Some(&crate::app::CargoAutoUpdateNote::LaunchFailed)
+    );
+    assert!(app.cargo_ng_auto_open_pending);
 }
 
 #[test]
@@ -494,6 +499,11 @@ fn test_auto_update_timeout_logged_to_dedicated_file() {
     start_due_cargo_hash_polls(&mut app, &tx);
 
     assert!(app.cargo_hash_polls.is_empty());
+    assert_eq!(
+        app.cargo_auto_update_notes.get("repo"),
+        Some(&crate::app::CargoAutoUpdateNote::UnresolvedAfterUpdate)
+    );
+    assert!(app.cargo_ng_auto_open_pending);
     let persisted =
         fs::read_to_string(temp_config_dir.auto_update_log_path()).expect("should write log");
     assert!(persisted.contains("========== owner/repo =========="));

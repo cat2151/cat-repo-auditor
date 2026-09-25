@@ -1,7 +1,8 @@
 use super::*;
 use crate::config::Config;
 use crate::github::{
-    AutoUpdateLaunchRequest, CargoCheckFields, FetchProgress, LocalStatus, RateLimit, RepoInfo,
+    AutoUpdateLaunchRequest, AutoUpdateSkipReason, CargoCheckFields, FetchProgress, LocalStatus,
+    RateLimit, RepoInfo,
 };
 use std::{
     collections::HashSet,
@@ -375,6 +376,67 @@ fn drain_fetch_channel_queues_auto_update_launch_request() {
 
     assert_eq!(app.pending_auto_update_launches.len(), 1);
     assert_eq!(app.pending_auto_update_launches.front(), Some(&request));
+}
+
+fn stale_cargo_fields() -> CargoCheckFields {
+    CargoCheckFields {
+        cargo_install: Some(false),
+        cargo_installed_hash: String::from("installed123"),
+        cargo_remote_hash: String::from("remote456"),
+        cargo_bin_check: Some(false),
+        ..CargoCheckFields::default()
+    }
+}
+
+#[test]
+fn drain_fetch_channel_reports_only_ng_repos_that_are_not_being_auto_updated() {
+    let mut app = App::new(make_config());
+    app.repos = vec![make_repo("updating"), make_repo("self-repo")];
+    app.rebuild_rows();
+
+    let (tx, rx) = mpsc::channel();
+    tx.send(FetchProgress::BeginCargoRefresh(vec![
+        String::from("updating"),
+        String::from("self-repo"),
+    ]))
+    .unwrap();
+    for name in ["updating", "self-repo"] {
+        tx.send(FetchProgress::CargoUpdate {
+            name: name.to_string(),
+            fields: stale_cargo_fields(),
+        })
+        .unwrap();
+    }
+    tx.send(FetchProgress::AutoUpdateSkipped {
+        name: String::from("self-repo"),
+        reason: AutoUpdateSkipReason::SelfRepo,
+    })
+    .unwrap();
+    // 最後の CargoUpdate より後に届く。ここまで開くのを待たないと updating が混ざる。
+    tx.send(FetchProgress::RequestAutoUpdateLaunch(
+        AutoUpdateLaunchRequest {
+            name: String::from("updating"),
+            full_name: String::from("owner/updating"),
+            cargo_install: Some(false),
+            installed_hash: String::from("installed123"),
+            remote_hash: String::from("remote456"),
+        },
+    ))
+    .unwrap();
+    tx.send(FetchProgress::CargoChecksSettled).unwrap();
+    drop(tx);
+
+    let mut fetch_rx = Some(rx);
+    drain_fetch_channel(&mut app, &mut fetch_rx);
+    assert!(!app.show_cargo_ng);
+    assert!(app.try_auto_open_cargo_ng());
+
+    let names: Vec<&str> = app
+        .cargo_ng_items
+        .iter()
+        .map(|item| item.name.as_str())
+        .collect();
+    assert_eq!(names, vec!["self-repo"]);
 }
 
 #[test]

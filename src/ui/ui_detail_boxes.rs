@@ -1,5 +1,6 @@
 use crate::{
-    app::App,
+    app::{App, CargoAutoUpdateNote},
+    github::AutoUpdateSkipReason,
     ui::{
         truncate, window_color, MK_BG, MK_BG_DIM, MK_BG_SEL, MK_BLUE, MK_COMMENT, MK_CYAN, MK_FG,
         MK_GREEN, MK_ORANGE, MK_PURPLE, MK_RED, MK_YELLOW,
@@ -444,7 +445,7 @@ pub(crate) fn draw_workflow_repo_exist_overlay(f: &mut Frame, app: &mut App, are
 
 /// cgo が NG の repo を一覧で強く見せる overlay。
 ///
-/// 左ペインの 4 桁の `NG` だけでは見逃せてしまうため、fetch 完了時に 1 度だけ自動で開く。
+/// 左ペインの 4 桁の `NG` だけでは見逃せてしまうため、人の手が要る NG があれば自動で開く。
 /// 「実バイナリの embedded hash」と「remote HEAD」を並べ、どこまで古いかをその場で判断できるようにする。
 pub(crate) fn draw_cargo_ng_overlay(f: &mut Frame, app: &mut App, area: Rect) {
     let dialog = centered_rect(
@@ -487,7 +488,9 @@ pub(crate) fn draw_cargo_ng_overlay(f: &mut Frame, app: &mut App, area: Rect) {
             Style::default().fg(c(app, MK_COMMENT)),
         )));
     } else {
-        let name_width = (inner.width as usize).saturating_sub(24).max(8);
+        let name_width = (inner.width as usize)
+            .saturating_sub(24 + CARGO_NG_NOTE_WIDTH)
+            .max(8);
         lines.extend(
             app.cargo_ng_items
                 .iter()
@@ -515,6 +518,10 @@ pub(crate) fn draw_cargo_ng_overlay(f: &mut Frame, app: &mut App, area: Rect) {
                             short_hash(&item.remote_hash),
                             Style::default().fg(c(app, MK_CYAN)).bg(bg),
                         ),
+                        Span::styled(
+                            format!("  {}", cargo_ng_note_label(item.note)),
+                            Style::default().fg(c(app, MK_ORANGE)).bg(bg),
+                        ),
                     ])
                 }),
         );
@@ -524,6 +531,20 @@ pub(crate) fn draw_cargo_ng_overlay(f: &mut Frame, app: &mut App, area: Rect) {
         Paragraph::new(lines).style(Style::default().bg(c(app, MK_BG_DIM))),
         inner,
     );
+}
+
+/// 理由の列に確保する表示幅。最長の label が収まる幅。
+const CARGO_NG_NOTE_WIDTH: usize = 18;
+
+fn cargo_ng_note_label(note: Option<CargoAutoUpdateNote>) -> &'static str {
+    match note {
+        None => "",
+        Some(CargoAutoUpdateNote::Updating) => "update中",
+        Some(CargoAutoUpdateNote::UnresolvedAfterUpdate) => "update後も不一致",
+        Some(CargoAutoUpdateNote::LaunchFailed) => "update起動失敗",
+        Some(CargoAutoUpdateNote::Skipped(AutoUpdateSkipReason::SelfRepo)) => "自身: 手動update",
+        Some(CargoAutoUpdateNote::Skipped(AutoUpdateSkipReason::RecheckFailed)) => "recheck失敗",
+    }
 }
 
 /// commit hash を一覧で並べるための短縮形。空なら `?`。

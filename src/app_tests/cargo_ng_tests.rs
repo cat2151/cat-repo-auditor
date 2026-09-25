@@ -1,6 +1,9 @@
 use super::support::{make_config, make_repo};
 use super::*;
 use crate::app::cargo_ng::collect_cargo_ng_items;
+use crate::app::CargoAutoUpdateNote;
+use crate::github::AutoUpdateSkipReason;
+use std::collections::HashMap;
 
 fn app_with(repos: Vec<RepoInfo>) -> App {
     let mut app = App::new(make_config());
@@ -28,7 +31,7 @@ fn ok_repo(name: &str) -> RepoInfo {
 #[test]
 fn collect_cargo_ng_items_picks_only_binary_reported_stale_repos() {
     let repos = vec![ok_repo("ok-repo"), ng_repo("ng-repo"), make_repo("plain")];
-    let items = collect_cargo_ng_items(&repos);
+    let items = collect_cargo_ng_items(&repos, &HashMap::new(), true);
     assert_eq!(items.len(), 1);
     assert_eq!(items[0].name, "ng-repo");
     assert_eq!(
@@ -39,43 +42,124 @@ fn collect_cargo_ng_items_picks_only_binary_reported_stale_repos() {
         items[0].remote_hash,
         "47049c0fe70d57e233d8943a4abab5bf780621bc"
     );
+    assert_eq!(items[0].note, None);
 }
 
 #[test]
-fn auto_open_cargo_ng_once_opens_only_the_first_time() {
-    let mut app = app_with(vec![ng_repo("ng-repo")]);
-    assert!(app.auto_open_cargo_ng_once());
-    assert!(app.show_cargo_ng);
+fn auto_open_skips_repos_being_auto_updated() {
+    let mut app = app_with(vec![ng_repo("updating"), ng_repo("self-repo")]);
+    app.set_cargo_auto_update_note("updating", CargoAutoUpdateNote::Updating);
+    app.set_cargo_auto_update_note(
+        "self-repo",
+        CargoAutoUpdateNote::Skipped(AutoUpdateSkipReason::SelfRepo),
+    );
 
-    app.close_cargo_ng();
-    assert!(!app.auto_open_cargo_ng_once());
+    app.request_cargo_ng_auto_open();
+    assert!(app.try_auto_open_cargo_ng());
+
+    let names: Vec<&str> = app.cargo_ng_items.iter().map(|i| i.name.as_str()).collect();
+    assert_eq!(names, vec!["self-repo"]);
+}
+
+#[test]
+fn auto_open_does_nothing_when_every_ng_repo_is_being_auto_updated() {
+    let mut app = app_with(vec![ng_repo("updating")]);
+    app.set_cargo_auto_update_note("updating", CargoAutoUpdateNote::Updating);
+
+    app.request_cargo_ng_auto_open();
+    assert!(!app.try_auto_open_cargo_ng());
     assert!(!app.show_cargo_ng);
+    assert!(!app.cargo_ng_auto_open_pending);
 }
 
 #[test]
-fn auto_open_cargo_ng_once_opens_again_after_reset() {
+fn auto_open_only_happens_when_requested() {
     let mut app = app_with(vec![ng_repo("ng-repo")]);
-    assert!(app.auto_open_cargo_ng_once());
+    assert!(!app.try_auto_open_cargo_ng());
+
+    app.request_cargo_ng_auto_open();
+    assert!(app.try_auto_open_cargo_ng());
     app.close_cargo_ng();
-    app.reset_cargo_ng_auto_shown();
-    assert!(app.auto_open_cargo_ng_once());
+    assert!(!app.try_auto_open_cargo_ng());
 }
 
 #[test]
-fn auto_open_cargo_ng_once_does_nothing_without_ng_repos() {
-    let mut app = app_with(vec![ok_repo("ok-repo")]);
-    assert!(!app.auto_open_cargo_ng_once());
-    assert!(!app.show_cargo_ng);
-    // NG が無いうちは「表示済み」にしない。あとで NG が出たら開けるようにするため。
-    assert!(!app.cargo_ng_auto_shown);
-}
-
-#[test]
-fn auto_open_cargo_ng_once_yields_to_an_open_overlay() {
+fn auto_open_waits_for_other_overlays_to_close() {
     let mut app = app_with(vec![ng_repo("ng-repo")]);
     app.show_help = true;
-    assert!(!app.auto_open_cargo_ng_once());
+    app.request_cargo_ng_auto_open();
+    assert!(!app.try_auto_open_cargo_ng());
     assert!(!app.show_cargo_ng);
+
+    app.show_help = false;
+    assert!(app.try_auto_open_cargo_ng());
+}
+
+#[test]
+fn auto_opened_overlay_closes_once_every_update_resolves() {
+    let mut app = app_with(vec![ng_repo("a"), ng_repo("b")]);
+    app.request_cargo_ng_auto_open();
+    assert!(app.try_auto_open_cargo_ng());
+    assert_eq!(app.cargo_ng_items.len(), 2);
+
+    app.repos[0] = ok_repo("a");
+    app.resolve_cargo_auto_update("a");
+    assert!(app.show_cargo_ng);
+    assert_eq!(app.cargo_ng_items.len(), 1);
+
+    app.repos[1] = ok_repo("b");
+    app.resolve_cargo_auto_update("b");
+    assert!(!app.show_cargo_ng);
+}
+
+#[test]
+fn manually_opened_overlay_lists_updating_repos_and_stays_open_when_empty() {
+    let mut app = app_with(vec![ng_repo("updating")]);
+    app.set_cargo_auto_update_note("updating", CargoAutoUpdateNote::Updating);
+    app.open_cargo_ng_from_repos();
+    assert_eq!(app.cargo_ng_items.len(), 1);
+    assert_eq!(
+        app.cargo_ng_items[0].note,
+        Some(CargoAutoUpdateNote::Updating)
+    );
+
+    app.repos[0] = ok_repo("updating");
+    app.resolve_cargo_auto_update("updating");
+    assert!(app.show_cargo_ng);
+    assert!(app.cargo_ng_items.is_empty());
+}
+
+#[test]
+fn unresolved_update_is_reported_again_after_the_overlay_was_closed() {
+    let mut app = app_with(vec![ng_repo("updating")]);
+    app.set_cargo_auto_update_note("updating", CargoAutoUpdateNote::Updating);
+    app.request_cargo_ng_auto_open();
+    assert!(!app.try_auto_open_cargo_ng());
+
+    app.report_cargo_auto_update_unresolved("updating", CargoAutoUpdateNote::UnresolvedAfterUpdate);
+    assert!(app.try_auto_open_cargo_ng());
+    assert_eq!(
+        app.cargo_ng_items[0].note,
+        Some(CargoAutoUpdateNote::UnresolvedAfterUpdate)
+    );
+}
+
+#[test]
+fn recheck_clears_old_notes_but_keeps_updating() {
+    let mut app = app_with(vec![ng_repo("updating"), ng_repo("failed")]);
+    app.set_cargo_auto_update_note("updating", CargoAutoUpdateNote::Updating);
+    app.set_cargo_auto_update_note("failed", CargoAutoUpdateNote::LaunchFailed);
+
+    app.clear_cargo_auto_update_notes_for_recheck(&[
+        String::from("updating"),
+        String::from("failed"),
+    ]);
+
+    assert_eq!(
+        app.cargo_auto_update_notes.get("updating"),
+        Some(&CargoAutoUpdateNote::Updating)
+    );
+    assert!(!app.cargo_auto_update_notes.contains_key("failed"));
 }
 
 #[test]

@@ -113,6 +113,11 @@ fn draw_ui_shows_cargo_ng_overlay_with_installed_and_remote_hashes() {
     app.repos[0].cargo_bin_check = Some(false);
     app.repos[0].cargo_installed_hash = String::from("4ecf42e931e9dc3af0dd89bd53351676a2899a23");
     app.repos[0].cargo_remote_hash = String::from("47049c0fe70d57e233d8943a4abab5bf780621bc");
+    let repo_name = app.repos[0].name.clone();
+    app.set_cargo_auto_update_note(
+        &repo_name,
+        crate::app::CargoAutoUpdateNote::UnresolvedAfterUpdate,
+    );
     app.open_cargo_ng_from_repos();
 
     terminal.draw(|f| draw_ui(f, &mut app)).unwrap();
@@ -130,6 +135,10 @@ fn draw_ui_shows_cargo_ng_overlay_with_installed_and_remote_hashes() {
     assert!(
         rendered.contains("4ecf42e9") && rendered.contains("47049c0f"),
         "NG overlay should show installed and remote hashes: {rendered}"
+    );
+    assert!(
+        rendered.contains("update後も不一致"),
+        "NG overlay should say why the repo still needs attention: {rendered}"
     );
 }
 

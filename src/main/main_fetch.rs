@@ -1,7 +1,7 @@
 use std::sync::mpsc;
 
 use crate::{
-    app::{App, READY_MSG},
+    app::{App, CargoAutoUpdateNote, READY_MSG},
     config::Config,
     github::FetchProgress,
     main_helpers::{make_log_line, persist_log_line_for_path, BACKGROUND_CHECKS_COMPLETED_MSG},
@@ -88,10 +88,9 @@ pub(crate) fn drain_fetch_channel_for_log_path(
                 app.set_bg_task_progress("lcl", 0, app.pending_local_repos.len());
             }
             Ok(FetchProgress::BeginCargoRefresh(repo_names)) => {
+                app.clear_cargo_auto_update_notes_for_recheck(&repo_names);
                 app.add_pending_cargo_repos(repo_names);
                 app.set_bg_task_progress("cgo", 0, app.pending_cargo_repos.len());
-                // 新しい cargo check の周回が始まるので、NG 一覧をまた自動表示できるようにする。
-                app.reset_cargo_ng_auto_shown();
             }
             Ok(FetchProgress::PhaseProgress { tag, cur, total }) => {
                 app.set_bg_task_progress(tag, cur, total);
@@ -160,13 +159,19 @@ pub(crate) fn drain_fetch_channel_for_log_path(
                     fields.apply_to(r);
                 }
                 app.finish_pending_cargo_repo(&name);
-                // cargo check が一巡した時点で、NG があれば 1 度だけ一覧を自動表示する。
-                if app.pending_cargo_repos.is_empty() {
-                    app.auto_open_cargo_ng_once();
-                }
+                app.refresh_cargo_ng();
             }
             Ok(FetchProgress::RequestAutoUpdateLaunch(request)) => {
+                app.set_cargo_auto_update_note(&request.name, CargoAutoUpdateNote::Updating);
                 app.queue_auto_update_launch(request);
+            }
+            Ok(FetchProgress::AutoUpdateSkipped { name, reason }) => {
+                app.set_cargo_auto_update_note(&name, CargoAutoUpdateNote::Skipped(reason));
+            }
+            // 最後の CargoUpdate の時点では、その repo を自動 update するかがまだ決まっていない。
+            // 自動 update 中の repo を自動表示から外すため、判断が出揃うこの時点で開く。
+            Ok(FetchProgress::CargoChecksSettled) => {
+                app.request_cargo_ng_auto_open();
             }
             Ok(FetchProgress::Done(Ok((repos, rl)))) => {
                 let mut repos = repos;

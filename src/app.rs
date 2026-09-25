@@ -2,7 +2,7 @@ use crate::config::Config;
 use crate::github::{AutoUpdateLaunchRequest, RateLimit, RepoInfo};
 use crate::github_local::WorkflowRepoExistCheck;
 use crate::ui::{build_detail_items, build_rows, Focus, RepoRow, SearchState};
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::SystemTime;
 
 #[path = "app_search.rs"]
@@ -12,7 +12,7 @@ mod cargo_ng;
 #[path = "app_cargo_polls.rs"]
 mod cargo_polls;
 
-pub(crate) use cargo_ng::CargoNgItem;
+pub(crate) use cargo_ng::{CargoAutoUpdateNote, CargoNgItem};
 pub(crate) use cargo_polls::CargoHashPoll;
 #[cfg(test)]
 pub(crate) use cargo_polls::{
@@ -63,8 +63,10 @@ pub struct App {
     pub cargo_ng_items: Vec<CargoNgItem>,
     pub cargo_ng_selected: usize,
     pub cargo_ng_scroll: usize,
-    /// この fetch で NG 一覧を自動表示済みか。1 fetch につき 1 度だけ開く。
-    pub cargo_ng_auto_shown: bool,
+    /// 自動で開いたか。自動で開いたものだけ、報告すべき NG が無くなったら閉じる。
+    pub cargo_ng_auto_opened: bool,
+    pub cargo_ng_auto_open_pending: bool,
+    pub cargo_auto_update_notes: HashMap<String, CargoAutoUpdateNote>,
     pub show_columns: bool,
     pub show_log: bool,
     pub log_lines: Vec<String>,
@@ -115,7 +117,9 @@ impl App {
             cargo_ng_items: vec![],
             cargo_ng_selected: 0,
             cargo_ng_scroll: 0,
-            cargo_ng_auto_shown: false,
+            cargo_ng_auto_opened: false,
+            cargo_ng_auto_open_pending: false,
+            cargo_auto_update_notes: HashMap::new(),
             show_columns: true,
             show_log: false,
             log_lines: vec![],
