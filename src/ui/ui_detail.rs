@@ -78,21 +78,56 @@ pub(crate) fn draw_right(f: &mut Frame, app: &mut App, area: Rect) {
         0
     };
 
+    let release_line = repo.release.run.as_ref().map(|run| {
+        let color = if run.is_ng() {
+            MK_RED
+        } else if run.conclusion == "success" {
+            MK_GREEN
+        } else {
+            MK_COMMENT
+        };
+        let conclusion = if run.status == "completed" {
+            run.conclusion.as_str()
+        } else {
+            run.status.as_str()
+        };
+        Line::from(vec![
+            Span::styled(" Release: ", Style::default().fg(c(app, MK_COMMENT))),
+            Span::styled(
+                conclusion.to_string(),
+                Style::default()
+                    .fg(c(app, color))
+                    .add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(
+                format!(
+                    "  {} ({})  {}  {}",
+                    run.workflow_name, run.event, run.updated_at, run.html_url
+                ),
+                Style::default().fg(c(app, MK_COMMENT)),
+            ),
+        ])
+    });
+
     let vert = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Length(1),              // summary
-            Constraint::Length(1),              // hint
-            Constraint::Min(4),                 // issue/PR list
-            Constraint::Length(staging_height), // staging (0 if empty)
+            Constraint::Length(1 + u16::from(release_line.is_some())), // summary
+            Constraint::Length(1),                                     // hint
+            Constraint::Min(4),                                        // issue/PR list
+            Constraint::Length(staging_height),                        // staging (0 if empty)
         ])
         .split(inner);
 
     // summary
     let priv_tag = if repo.is_private { "  🔒" } else { "" };
+    let mut summary = vec![Line::from(format!(
+        " Updated: {}{}",
+        repo.updated_at, priv_tag
+    ))];
+    summary.extend(release_line);
     f.render_widget(
-        Paragraph::new(format!(" Updated: {}{}", repo.updated_at, priv_tag))
-            .style(Style::default().fg(c(app, MK_COMMENT)).bg(c(app, MK_BG))),
+        Paragraph::new(summary).style(Style::default().fg(c(app, MK_COMMENT)).bg(c(app, MK_BG))),
         vert[0],
     );
     // hint

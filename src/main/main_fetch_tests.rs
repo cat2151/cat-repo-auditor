@@ -45,6 +45,8 @@ fn make_repo(name: &str) -> RepoInfo {
         cargo_bin_check: None,
         wf_workflows: None,
         wf_checked_at: String::new(),
+        release_workflow_key: String::new(),
+        release: Default::default(),
     }
 }
 
@@ -118,6 +120,7 @@ fn drain_fetch_channel_tracks_multiple_checking_repos_until_each_update_arrives(
         deepwiki_cat: String::new(),
         wf_workflows: None,
         wf_cat: String::new(),
+        release: Box::default(),
     })
     .unwrap();
 
@@ -125,6 +128,57 @@ fn drain_fetch_channel_tracks_multiple_checking_repos_until_each_update_arrives(
     drain_fetch_channel(&mut app, &mut fetch_rx);
 
     assert_eq!(app.checking_repos, HashSet::from([String::from("repo-b")]));
+}
+
+#[test]
+fn drain_fetch_channel_moves_release_ng_repo_to_top_and_keeps_cursor_on_selected_repo() {
+    let mut app = App::new(make_config());
+    app.repos = vec![make_repo("repo-a"), make_repo("repo-b")];
+    app.rebuild_rows();
+    app.row_cursor = app
+        .filtered_rows
+        .iter()
+        .position(|row| matches!(row, crate::ui::RepoRow::Repo(0)))
+        .unwrap();
+
+    let release = crate::github::ReleaseCheck {
+        workflow: Some(true),
+        workflow_checked_at: String::from("key"),
+        run: Some(crate::github::ReleaseRun {
+            workflow_name: String::from("Release"),
+            event: String::from("schedule"),
+            status: String::from("completed"),
+            conclusion: String::from("failure"),
+            updated_at: String::new(),
+            html_url: String::new(),
+        }),
+    };
+    let (tx, rx) = mpsc::channel();
+    tx.send(FetchProgress::ExistenceUpdate {
+        name: String::from("repo-b"),
+        local_status: LocalStatus::Clean,
+        tracking_status: crate::github::GitTrackingStatus::Synced,
+        has_local_git: true,
+        staging_files: vec![],
+        local_head_hash: String::new(),
+        readme_ja: None,
+        readme_ja_cat: String::new(),
+        readme_ja_badge: None,
+        readme_ja_badge_cat: String::new(),
+        pages: None,
+        pages_cat: String::new(),
+        deepwiki: None,
+        deepwiki_cat: String::new(),
+        wf_workflows: None,
+        wf_cat: String::new(),
+        release: Box::new(release),
+    })
+    .unwrap();
+    let mut fetch_rx = Some(rx);
+    drain_fetch_channel(&mut app, &mut fetch_rx);
+
+    assert!(matches!(app.rows[1], crate::ui::RepoRow::Repo(1)));
+    assert_eq!(app.selected_repo().map(|r| r.name.as_str()), Some("repo-a"));
 }
 
 #[test]
@@ -498,6 +552,7 @@ fn drain_fetch_channel_existence_update_refreshes_local_state_without_touching_c
         deepwiki_cat: String::new(),
         wf_workflows: None,
         wf_cat: String::new(),
+        release: Box::default(),
     })
     .unwrap();
     drop(tx);

@@ -43,6 +43,58 @@ fn build_rows_pins_push_attention_repos_in_warning_group() {
     );
 }
 
+fn release_run(status: &str, conclusion: &str) -> crate::github::ReleaseRun {
+    crate::github::ReleaseRun {
+        workflow_name: String::from("Release"),
+        event: String::from("schedule"),
+        status: status.to_string(),
+        conclusion: conclusion.to_string(),
+        updated_at: String::new(),
+        html_url: String::new(),
+    }
+}
+
+#[test]
+fn build_rows_puts_release_ng_group_above_push_group_without_duplicates() {
+    let normal = make_repo("normal");
+    let mut ahead = make_repo("ahead");
+    ahead.tracking_status = crate::github::GitTrackingStatus::Ahead { commits: 1 };
+    let mut release_ng = make_repo("release-ng");
+    release_ng.release.run = Some(release_run("completed", "failure"));
+    let mut both = make_repo("both");
+    both.tracking_status = crate::github::GitTrackingStatus::Ahead { commits: 1 };
+    both.release.run = Some(release_run("completed", "timed_out"));
+
+    let rows = build_rows(&[normal, ahead, release_ng, both]);
+
+    assert!(matches!(&rows[0], RepoRow::Separator(l) if l == RELEASE_WARNING_GROUP_LABEL));
+    assert!(matches!(rows[1], RepoRow::Repo(2)));
+    assert!(matches!(rows[2], RepoRow::Repo(3)));
+    assert!(matches!(&rows[3], RepoRow::Separator(l) if l == PUSH_WARNING_GROUP_LABEL));
+    assert!(matches!(rows[4], RepoRow::Repo(1)));
+    assert_eq!(
+        rows.iter()
+            .filter(|row| matches!(row, RepoRow::Repo(_)))
+            .count(),
+        4,
+        "a repo must appear only in its first matching group"
+    );
+}
+
+#[test]
+fn release_ng_is_only_completed_failure_like_conclusions() {
+    for conclusion in ["failure", "timed_out", "startup_failure"] {
+        assert!(release_run("completed", conclusion).is_ng(), "{conclusion}");
+    }
+    for conclusion in ["success", "cancelled", "skipped", "-"] {
+        assert!(
+            !release_run("completed", conclusion).is_ng(),
+            "{conclusion}"
+        );
+    }
+    assert!(!release_run("in_progress", "failure").is_ng());
+}
+
 #[test]
 fn build_rows_single_group_no_separator() {
     // Repos with open_prs=1 land in group 0; when all repos are in the same

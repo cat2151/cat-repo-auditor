@@ -18,7 +18,7 @@ pub(super) fn init_git_repo_with_content(path: &std::path::Path, content: &str) 
         out
     };
     run(&["init"]);
-    run(&["config", "user.email", "t@t.com"]);
+    run(&["config", "user.email", "noreply@example.com"]);
     run(&["config", "user.name", "T"]);
     std::fs::write(path.join("f"), content).unwrap();
     run(&["add", "."]);
@@ -96,7 +96,7 @@ pub(super) fn setup_remote_with_clone(
         &tmp,
         &["clone", remote.to_str().unwrap(), seed.to_str().unwrap()],
     );
-    run_git_ok(&seed, &["config", "user.email", "t@t.com"]);
+    run_git_ok(&seed, &["config", "user.email", "noreply@example.com"]);
     run_git_ok(&seed, &["config", "user.name", "T"]);
     std::fs::write(seed.join("file.txt"), "base\n").unwrap();
     run_git_ok(&seed, &["add", "file.txt"]);
@@ -105,7 +105,7 @@ pub(super) fn setup_remote_with_clone(
 
     run_git_ok(&base, &["clone", remote.to_str().unwrap(), "myrepo"]);
     let local = base.join("myrepo");
-    run_git_ok(&local, &["config", "user.email", "t@t.com"]);
+    run_git_ok(&local, &["config", "user.email", "noreply@example.com"]);
     run_git_ok(&local, &["config", "user.name", "T"]);
 
     (tmp, seed, local)
@@ -144,5 +144,7 @@ pub(super) fn make_repo(name: &str, updated_at: &str, updated_at_raw: &str) -> R
         cargo_bin_check: None,
         wf_workflows: None,
         wf_checked_at: String::new(),
+        release_workflow_key: String::new(),
+        release: Default::default(),
     }
 }

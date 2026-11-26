@@ -6,6 +6,8 @@ mod checks;
 mod git;
 #[path = "github_local_launch.rs"]
 mod launch;
+#[path = "github_local_release.rs"]
+mod release;
 
 pub(crate) use cargo::{
     append_cargo_check_after_auto_update_log, append_cargo_check_results,
@@ -21,6 +23,7 @@ pub(crate) use git::{
     WORKFLOW_SOURCE_REPO,
 };
 pub(crate) use launch::{launch_app_with_args, launch_lazygit, open_url};
+pub(crate) use release::check_release;
 
 #[cfg(test)]
 use git::{

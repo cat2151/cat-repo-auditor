@@ -37,6 +37,8 @@ fn make_repo_for_cargo_log() -> RepoInfo {
         cargo_bin_check: None,
         wf_workflows: None,
         wf_checked_at: String::new(),
+        release_workflow_key: String::new(),
+        release: Default::default(),
     }
 }
 

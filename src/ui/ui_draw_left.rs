@@ -1,8 +1,8 @@
 use super::{
     c, local_check_cell, spinner_frame, Focus, RepoRow, SearchState, MK_BG, MK_BG_DIM, MK_BG_SEL,
     MK_BLUE, MK_COMMENT, MK_CYAN, MK_FG, MK_GREEN, MK_ORANGE, MK_PURPLE, MK_RED, MK_YELLOW,
-    PUSH_WARNING_GROUP_LABEL,
 };
+use crate::ui_types::is_warning_group_label;
 #[path = "ui_draw_left_columns.rs"]
 mod columns;
 use crate::{
@@ -130,7 +130,7 @@ pub(super) fn draw_left(f: &mut Frame, app: &mut App, area: Rect, unix_millis: u
         .take(visible)
         .map(|(row_i, row)| match row {
             RepoRow::Separator(label) => Row::new(vec![
-                Cell::from(label.as_str()).style(if label == PUSH_WARNING_GROUP_LABEL {
+                Cell::from(label.as_str()).style(if is_warning_group_label(label) {
                     Style::default()
                         .fg(c(app, MK_RED))
                         .bg(c(app, MK_BG))

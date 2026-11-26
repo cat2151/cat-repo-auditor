@@ -10,11 +10,11 @@ const TEMPLATE: &str = r#"# gh-tui configuration
 owner = "your-github-username"
 
 # Local base directory where repositories are cloned
-local_base_dir = "C:\\Users\\you\\repos"
+local_base_dir = "C:\\Users\\<user>\\repos"
 
 # Working directory when launching apps via x key.
 # Defaults to Windows user Desktop if not specified.
-# app_run_dir = "C:\\Users\\you\\Desktop"
+# app_run_dir = "C:\\Users\\<user>\\Desktop"
 
 # Automatically pull pullable repos on refresh (default: false)
 auto_pull = false

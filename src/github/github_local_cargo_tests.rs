@@ -78,7 +78,7 @@ fn init_git_repo_with_content(path: &std::path::Path, content: &str) -> String {
         out
     };
     run(&["init"]);
-    run(&["config", "user.email", "t@t.com"]);
+    run(&["config", "user.email", "noreply@example.com"]);
     run(&["config", "user.name", "T"]);
     std::fs::write(path.join("f"), content).unwrap();
     run(&["add", "."]);

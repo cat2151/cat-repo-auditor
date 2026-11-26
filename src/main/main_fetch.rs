@@ -133,8 +133,12 @@ pub(crate) fn drain_fetch_channel_for_log_path(
                 deepwiki_cat,
                 wf_workflows,
                 wf_cat,
+                release,
             }) => {
+                let mut release_ng_changed = false;
                 if let Some(r) = app.repos.iter_mut().find(|r| r.name == name) {
+                    release_ng_changed = r.release.is_ng() != release.is_ng();
+                    r.release = *release;
                     r.local_status = local_status;
                     r.tracking_status = tracking_status;
                     r.has_local_git = has_local_git;
@@ -150,6 +154,9 @@ pub(crate) fn drain_fetch_channel_for_log_path(
                     r.deepwiki_checked_at = deepwiki_cat;
                     r.wf_workflows = wf_workflows;
                     r.wf_checked_at = wf_cat;
+                }
+                if release_ng_changed {
+                    app.rebuild_rows_keep_selection();
                 }
                 app.finish_pending_local_repo(&name);
                 app.checking_repos.remove(&name);

@@ -1,7 +1,7 @@
 use super::{LocalStatus, RepoInfo};
 use crate::github_local::{
     check_deepwiki_exists, check_file_exists, check_local_repo_state_no_fetch, check_pages_exists,
-    check_readme_ja_badge, check_workflows, local_head_hash_no_fetch,
+    check_readme_ja_badge, check_release, check_workflows, local_head_hash_no_fetch,
 };
 
 #[derive(Clone)]
@@ -26,6 +26,7 @@ pub(super) struct Phase3RepoResult {
     pub deepwiki_cat: String,
     pub wf_workflows: Option<bool>,
     pub wf_cat: String,
+    pub release: super::ReleaseCheck,
 }
 
 pub(super) fn build_phase3_tasks(repos: &[RepoInfo]) -> Vec<Phase3RepoTask> {
@@ -61,6 +62,7 @@ pub(super) fn apply_phase3_result(repo: &mut RepoInfo, result: &Phase3RepoResult
     repo.deepwiki_checked_at = result.deepwiki_cat.clone();
     repo.wf_workflows = result.wf_workflows;
     repo.wf_checked_at = result.wf_cat.clone();
+    repo.release = result.release.clone();
 }
 
 fn run_local_repo_task(repo: RepoInfo, base_dir: &str) -> Phase3RepoResult {
@@ -93,6 +95,7 @@ fn run_local_repo_task(repo: RepoInfo, base_dir: &str) -> Phase3RepoResult {
         deepwiki_cat: repo.deepwiki_checked_at,
         wf_workflows: repo.wf_workflows,
         wf_cat: repo.wf_checked_at,
+        release: repo.release,
     }
 }
 
@@ -163,6 +166,7 @@ pub(super) fn spawn_background_local_checks(
                     deepwiki_cat: result.deepwiki_cat.clone(),
                     wf_workflows: result.wf_workflows,
                     wf_cat: result.wf_cat.clone(),
+                    release: Box::new(result.release.clone()),
                 });
                 collected.push(result);
             }
@@ -242,6 +246,8 @@ pub(super) fn run_phase3_repo_task(
         (repo.wf_workflows, repo.wf_checked_at.clone())
     };
 
+    let release = check_release(owner, &name, &repo.release_workflow_key, &repo.release);
+
     Phase3RepoResult {
         name,
         local_status,
@@ -259,5 +265,6 @@ pub(super) fn run_phase3_repo_task(
         deepwiki_cat,
         wf_workflows,
         wf_cat,
+        release,
     }
 }

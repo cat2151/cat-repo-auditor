@@ -99,6 +99,52 @@ pub struct RepoInfo {
     /// local HEAD hash when wf_workflows was last checked
     #[serde(default)]
     pub wf_checked_at: String,
+
+    /// GitHub の pushedAt・updatedAt・default branch を連結した値。
+    /// `release.workflow_checked_at` と食い違ったら release workflow の有無を再確認する。
+    #[serde(default)]
+    pub release_workflow_key: String,
+    #[serde(default)]
+    pub release: ReleaseCheck,
+}
+
+/// release 系 workflow の有無と、その最新 run。
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
+pub struct ReleaseCheck {
+    /// release 系 workflow が定義されているか。None = 未確認。
+    pub workflow: Option<bool>,
+    /// workflow を確認したときの `RepoInfo::release_workflow_key`
+    pub workflow_checked_at: String,
+    /// 最新の release 系 run。None = workflow が無い・run が無い・未取得。
+    pub run: Option<ReleaseRun>,
+}
+
+impl ReleaseCheck {
+    pub fn is_ng(&self) -> bool {
+        self.run.as_ref().is_some_and(ReleaseRun::is_ng)
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ReleaseRun {
+    pub workflow_name: String,
+    pub event: String,
+    pub status: String,
+    pub conclusion: String,
+    /// JST に整形済みの更新時刻
+    pub updated_at: String,
+    pub html_url: String,
+}
+
+impl ReleaseRun {
+    /// 完了済みで、失敗系の conclusion。`cancelled` は手動キャンセルもあるので NG にしない。
+    pub fn is_ng(&self) -> bool {
+        self.status == "completed"
+            && matches!(
+                self.conclusion.as_str(),
+                "failure" | "timed_out" | "startup_failure"
+            )
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -246,6 +292,7 @@ pub enum FetchProgress {
         deepwiki_cat: String,
         wf_workflows: Option<bool>,
         wf_cat: String,
+        release: Box<ReleaseCheck>,
     },
     /// Incremental cargo-only update that can arrive independently of other checks.
     CargoUpdate {

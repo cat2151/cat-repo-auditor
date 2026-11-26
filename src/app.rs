@@ -139,6 +139,19 @@ impl App {
         self.apply_filter();
     }
 
+    /// 行の並びが変わっても、カーソルを同じ repo の上に残す。
+    pub fn rebuild_rows_keep_selection(&mut self) {
+        let selected = self.selected_repo_idx();
+        self.rebuild_rows();
+        if let Some(pos) = selected.and_then(|idx| {
+            self.filtered_rows
+                .iter()
+                .position(|row| matches!(row, RepoRow::Repo(i) if *i == idx))
+        }) {
+            self.row_cursor = pos;
+        }
+    }
+
     pub fn start_issue_pr_refresh(&mut self) {
         let repo_names: Vec<String> = self.repos.iter().map(|repo| repo.name.clone()).collect();
         self.set_issue_pr_pending_repos(repo_names);

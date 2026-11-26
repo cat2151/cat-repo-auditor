@@ -71,6 +71,7 @@ pub(crate) enum RepoRow {
 }
 
 pub(crate) const PUSH_WARNING_GROUP_LABEL: &str = "── ⚠ PUSH / NO-UP";
+pub(crate) const RELEASE_WARNING_GROUP_LABEL: &str = "── ⚠ RELEASE NG";
 
 fn group_key(r: &RepoInfo) -> u8 {
     if r.is_private {
@@ -98,21 +99,41 @@ fn group_label(g: u8) -> &'static str {
     }
 }
 
+/// 通常グループより上に出す警告グループ。上から順に並べ、repo は最初に該当したグループにだけ出す。
+type WarningGroup = (&'static str, fn(&RepoInfo) -> bool);
+
+const WARNING_GROUPS: [WarningGroup; 2] = [
+    (RELEASE_WARNING_GROUP_LABEL, |r| r.release.is_ng()),
+    (PUSH_WARNING_GROUP_LABEL, |r| {
+        r.tracking_status.needs_push_attention()
+    }),
+];
+
+pub(crate) fn is_warning_group_label(label: &str) -> bool {
+    WARNING_GROUPS.iter().any(|(l, _)| *l == label)
+}
+
+fn warning_group_of(repo: &RepoInfo) -> Option<usize> {
+    WARNING_GROUPS.iter().position(|(_, hit)| hit(repo))
+}
+
 pub(crate) fn build_rows(repos: &[RepoInfo]) -> Vec<RepoRow> {
     let mut rows: Vec<RepoRow> = vec![];
-    let warning_repos: Vec<usize> = repos
-        .iter()
-        .enumerate()
-        .filter_map(|(i, repo)| repo.tracking_status.needs_push_attention().then_some(i))
-        .collect();
-    if !warning_repos.is_empty() {
-        rows.push(RepoRow::Separator(PUSH_WARNING_GROUP_LABEL.to_string()));
-        rows.extend(warning_repos.into_iter().map(RepoRow::Repo));
+    for (group, (label, _)) in WARNING_GROUPS.iter().enumerate() {
+        let members: Vec<usize> = repos
+            .iter()
+            .enumerate()
+            .filter_map(|(i, repo)| (warning_group_of(repo) == Some(group)).then_some(i))
+            .collect();
+        if !members.is_empty() {
+            rows.push(RepoRow::Separator(label.to_string()));
+            rows.extend(members.into_iter().map(RepoRow::Repo));
+        }
     }
 
     let mut cur_group: Option<u8> = None;
     for (i, repo) in repos.iter().enumerate() {
-        if repo.tracking_status.needs_push_attention() {
+        if warning_group_of(repo).is_some() {
             continue;
         }
         let g = group_key(repo);

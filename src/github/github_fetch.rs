@@ -50,11 +50,18 @@ struct GqlRepo {
     name: String,
     name_with_owner: String,
     updated_at: String,
+    pushed_at: Option<String>,
+    default_branch_ref: Option<DefaultBranchRef>,
     is_fork: bool,
     is_archived: bool,
     is_private: bool,
     issues: IssueConnection,
     pull_requests: PrConnection,
+}
+
+#[derive(Deserialize)]
+struct DefaultBranchRef {
+    name: String,
 }
 
 #[derive(Deserialize)]
@@ -115,6 +122,8 @@ fn build_repo_info(config: &Config, history: &History, repo: GqlRepo) -> Option<
         name,
         name_with_owner,
         updated_at,
+        pushed_at,
+        default_branch_ref,
         is_fork,
         is_archived,
         is_private,
@@ -159,6 +168,12 @@ fn build_repo_info(config: &Config, history: &History, repo: GqlRepo) -> Option<
                 )
             });
     let updated_at_raw = format_date_iso(&updated_at);
+    let release_workflow_key = format!(
+        "{}\0{updated_at}\0{}",
+        pushed_at.unwrap_or_default(),
+        default_branch_ref.map(|b| b.name).unwrap_or_default()
+    );
+    let release = history_repo.map(|h| h.release.clone()).unwrap_or_default();
 
     let (
         readme_ja,
@@ -250,6 +265,8 @@ fn build_repo_info(config: &Config, history: &History, repo: GqlRepo) -> Option<
         cargo_bin_check,
         wf_workflows,
         wf_checked_at,
+        release_workflow_key,
+        release,
         issues: issues
             .nodes
             .into_iter()
@@ -330,6 +347,8 @@ pub(crate) fn do_fetch(
         name
         nameWithOwner
         updatedAt
+        pushedAt
+        defaultBranchRef {{ name }}
         isFork
         isArchived
         isPrivate

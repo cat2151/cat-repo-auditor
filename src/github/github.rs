@@ -25,7 +25,7 @@ use phase3::{
 
 pub use types::{
     AutoUpdateLaunchRequest, AutoUpdateSkipReason, CargoCheckFields, FetchProgress,
-    GitTrackingStatus, IssueOrPr, LocalStatus, RateLimit, RepoInfo,
+    GitTrackingStatus, IssueOrPr, LocalStatus, RateLimit, ReleaseCheck, ReleaseRun, RepoInfo,
 };
 
 // ──────────────────────────────────────────────
@@ -400,6 +400,7 @@ pub fn fetch_repos_with_progress(
                             deepwiki_cat: result.deepwiki_cat.clone(),
                             wf_workflows: result.wf_workflows,
                             wf_cat: result.wf_cat.clone(),
+                            release: Box::new(result.release.clone()),
                         });
                     }
                 });
