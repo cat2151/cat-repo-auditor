@@ -256,6 +256,8 @@ impl CargoCheckFields {
 
 pub enum FetchProgress {
     Log(String),
+    /// repo 一覧を取り直している最中の案内。`None` は取り直しが終わったこと。
+    FetchRetry(Option<String>),
     BackgroundChecksCompleted,
     /// Reset issue/PR pending state for the next repo refresh pass.
     BeginRepoRefresh(Vec<String>),

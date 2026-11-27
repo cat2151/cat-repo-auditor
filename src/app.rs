@@ -55,6 +55,10 @@ pub struct App {
     pub pending_auto_update_launches: VecDeque<AutoUpdateLaunchRequest>,
     pub cargo_hash_polls: Vec<CargoHashPoll>,
     pub show_help: bool,
+    /// repo 一覧の取得に失敗したときのエラー。画面は前回の cache のままなので、overlay で知らせる。
+    pub fetch_error: Option<String>,
+    /// repo 一覧を取り直している最中の案内。取り直しの間も画面は古いままなので知らせる。
+    pub fetch_retry: Option<String>,
     pub show_workflow_repo_exist: bool,
     pub workflow_repo_exist_items: Vec<WorkflowRepoExistCheck>,
     pub workflow_repo_exist_selected: usize,
@@ -109,6 +113,8 @@ impl App {
             pending_auto_update_launches: VecDeque::new(),
             cargo_hash_polls: vec![],
             show_help: false,
+            fetch_error: None,
+            fetch_retry: None,
             show_workflow_repo_exist: false,
             workflow_repo_exist_items: vec![],
             workflow_repo_exist_selected: 0,

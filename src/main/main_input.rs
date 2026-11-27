@@ -79,6 +79,15 @@ pub(crate) fn handle_terminal_input(
         return Ok(true);
     }
 
+    if app.fetch_error.is_some() {
+        match key.code {
+            KeyCode::Esc => app.fetch_error = None,
+            KeyCode::F(5) => start_refresh_if_idle(app, fetch_rx),
+            _ => {}
+        }
+        return Ok(true);
+    }
+
     if app.show_workflow_repo_exist {
         handle_workflow_repo_exist_overlay(app, key.code, key.modifiers);
         return Ok(true);
@@ -372,6 +381,7 @@ fn start_refresh_if_idle(app: &mut App, fetch_rx: &mut Option<mpsc::Receiver<Fet
         app.apply_filter();
         app.bg_tasks.clear();
         app.loading = true;
+        app.fetch_error = None;
         app.start_issue_pr_refresh();
         app.status_msg = String::from(READY_MSG);
         let history = History::load(&Config::history_path().to_string_lossy()).unwrap_or_default();

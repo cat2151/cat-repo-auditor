@@ -554,3 +554,50 @@ fn short_hash(hash: &str) -> String {
     }
     hash.chars().take(8).collect()
 }
+
+/// repo 一覧の取得失敗を画面中央に出す overlay。
+///
+/// 失敗しても左右の画面は前回の cache のまま動くので、ステータスバーだけでは古い表示だと気づけない。
+///
+/// 取り直し中はキー操作を奪わない黄色の案内、諦めたら Esc / F5 を待つ赤の overlay にする。
+pub(crate) fn draw_fetch_error_overlay(f: &mut Frame, app: &App, area: Rect) {
+    let (title, color, detail) = match (&app.fetch_error, &app.fetch_retry) {
+        (Some(error), _) => (
+            " repo 一覧の取得に失敗  (F5 で再取得 / Esc で閉じる) ",
+            MK_RED,
+            error,
+        ),
+        (None, Some(retry)) => (" repo 一覧を取り直し中… ", MK_YELLOW, retry),
+        (None, None) => return,
+    };
+    let dialog = centered_rect(
+        area,
+        area.width.saturating_sub(4).min(90),
+        area.height.saturating_sub(2).min(16),
+    );
+    f.render_widget(Clear, dialog);
+    let block = Block::default()
+        .title(title)
+        .borders(Borders::ALL)
+        .border_style(Style::default().fg(c(app, color)))
+        .style(Style::default().bg(c(app, MK_BG_DIM)));
+    let mut lines = vec![
+        Line::from(Span::styled(
+            "表示中の repo・issue・PR は前回取得できたときのものです。",
+            Style::default().fg(c(app, MK_YELLOW)),
+        )),
+        Line::from(""),
+    ];
+    lines.extend(detail.lines().map(|line| {
+        Line::from(Span::styled(
+            line.to_string(),
+            Style::default().fg(c(app, MK_FG)),
+        ))
+    }));
+    f.render_widget(
+        Paragraph::new(lines)
+            .block(block)
+            .wrap(ratatui::widgets::Wrap { trim: false }),
+        dialog,
+    );
+}

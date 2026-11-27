@@ -339,10 +339,11 @@ pub(crate) fn do_fetch(
             None => String::new(),
         };
 
+        // 1ページ 100 件だと応答が GitHub GraphQL の上限（約10秒）に近づき、502 で失敗することがある。
         let query = format!(
             r#"query {{
   repositoryOwner(login: "{owner}") {{
-    repositories(first: 100, orderBy: {{field: UPDATED_AT, direction: DESC}}{after_clause}) {{
+    repositories(first: 50, orderBy: {{field: UPDATED_AT, direction: DESC}}{after_clause}) {{
       nodes {{
         name
         nameWithOwner
@@ -368,11 +369,13 @@ pub(crate) fn do_fetch(
 }}"#
         );
 
-        let output = run_gh_graphql(&query)?;
+        let (output, gql) = fetch_page_with_retry(
+            || run_gh_graphql(&query),
+            FETCH_PAGE_ATTEMPTS,
+            FETCH_RETRY_DELAY,
+            tx,
+        )?;
         let response_hash = format!("{:x}", fnv1a(&output));
-
-        let gql: GqlResponse =
-            serde_json::from_str(&output).context("Failed to parse GraphQL response")?;
 
         let rl = &gql.data.rate_limit;
         rate_limit_info = Some(RateLimit {
@@ -457,6 +460,46 @@ pub(crate) fn do_fetch(
 // ──────────────────────────────────────────────
 // Helpers
 // ──────────────────────────────────────────────
+
+const FETCH_PAGE_ATTEMPTS: usize = 3;
+const FETCH_RETRY_DELAY: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// 1ページ分を取得して parse する。失敗したら `delay` 待って最大 `attempts` 回まで取り直す。
+///
+/// GitHub は 502 や途中で切れた JSON を時々返すが、すぐ取り直すと通ることが多い。
+fn fetch_page_with_retry(
+    mut fetch: impl FnMut() -> Result<String>,
+    attempts: usize,
+    delay: std::time::Duration,
+    tx: &std::sync::mpsc::Sender<FetchProgress>,
+) -> Result<(String, GqlResponse)> {
+    let mut attempt = 1;
+    loop {
+        let result = fetch().and_then(|output| {
+            let gql: GqlResponse =
+                serde_json::from_str(&output).context("Failed to parse GraphQL response")?;
+            Ok((output, gql))
+        });
+        match result {
+            Ok(page) => {
+                if attempt > 1 {
+                    let _ = tx.send(FetchProgress::FetchRetry(None));
+                }
+                return Ok(page);
+            }
+            Err(e) if attempt < attempts => {
+                let msg = format!(
+                    "repo 一覧の取得に失敗 ({attempt}/{attempts} 回目)、取り直します: {e:#}"
+                );
+                let _ = tx.send(FetchProgress::Log(msg.clone()));
+                let _ = tx.send(FetchProgress::FetchRetry(Some(msg)));
+                std::thread::sleep(delay);
+                attempt += 1;
+            }
+            Err(e) => return Err(e.context(format!("repo 一覧の取得に {attempts} 回失敗しました"))),
+        }
+    }
+}
 
 fn run_gh_graphql(query: &str) -> Result<String> {
     let output = Command::new("gh")

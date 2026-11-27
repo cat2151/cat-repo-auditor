@@ -75,6 +75,7 @@ pub(crate) fn drain_fetch_channel_for_log_path(
             Ok(FetchProgress::Log(msg)) => {
                 persist_log_line_for_path(app, log_path, make_log_line(&msg))
             }
+            Ok(FetchProgress::FetchRetry(msg)) => app.fetch_retry = msg,
             Ok(FetchProgress::BackgroundChecksCompleted) => persist_log_line_for_path(
                 app,
                 log_path,
@@ -188,12 +189,22 @@ pub(crate) fn drain_fetch_channel_for_log_path(
                 app.rebuild_rows();
                 app.clear_issue_pr_pending_repos();
                 app.loading = false;
+                app.fetch_error = None;
+                app.fetch_retry = None;
                 app.status_msg = String::from(READY_MSG);
                 // Do NOT set fetch_rx = None here:
                 // phase 3 (CheckingRepo / ExistenceUpdate) messages come after Done.
                 // Keep draining until Disconnected.
             }
             Ok(FetchProgress::Done(Err(e))) => {
+                let detail = format!("{e:#}");
+                persist_log_line_for_path(
+                    app,
+                    log_path,
+                    make_log_line(&format!("repo 一覧の取得に失敗: {detail}")),
+                );
+                app.fetch_error = Some(detail);
+                app.fetch_retry = None;
                 app.bg_tasks.clear();
                 app.checking_repos.clear();
                 app.clear_issue_pr_pending_repos();
@@ -207,6 +218,7 @@ pub(crate) fn drain_fetch_channel_for_log_path(
             Err(mpsc::TryRecvError::Empty) => break,
             Err(mpsc::TryRecvError::Disconnected) => {
                 *fetch_rx = None;
+                app.fetch_retry = None;
                 app.bg_tasks.clear();
                 app.checking_repos.clear();
                 app.clear_issue_pr_pending_repos();

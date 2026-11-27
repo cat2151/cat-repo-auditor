@@ -158,3 +158,52 @@ fn draw_ui_shows_cargo_ng_overlay_empty_state() {
         "empty NG overlay should say so instead of rendering a blank box: {rendered}"
     );
 }
+
+#[test]
+fn draw_ui_shows_fetch_error_overlay_with_cause() {
+    let backend = TestBackend::new(120, 30);
+    let mut terminal = Terminal::new(backend).unwrap();
+    let mut app = make_test_app_with_focus(true);
+    app.loading = false;
+    app.fetch_error = Some(String::from(
+        "repo 一覧の取得に 3 回失敗しました: gh command failed: gh: HTTP 502",
+    ));
+
+    terminal.draw(|f| draw_ui(f, &mut app)).unwrap();
+
+    let rendered = rendered_lines(&terminal).join("\n").replace(' ', "");
+    assert!(
+        rendered.contains("repo一覧の取得に失敗"),
+        "fetch error overlay title should be visible: {rendered}"
+    );
+    assert!(
+        rendered.contains("前回取得できたときのもの"),
+        "overlay should say the screen is stale: {rendered}"
+    );
+    assert!(
+        rendered.contains("HTTP502"),
+        "overlay should show the cause: {rendered}"
+    );
+}
+
+#[test]
+fn draw_ui_shows_fetch_retry_notice_while_retrying() {
+    let backend = TestBackend::new(120, 30);
+    let mut terminal = Terminal::new(backend).unwrap();
+    let mut app = make_test_app_with_focus(true);
+    app.fetch_retry = Some(String::from(
+        "repo 一覧の取得に失敗 (1/3 回目)、取り直します: gh: HTTP 502",
+    ));
+
+    terminal.draw(|f| draw_ui(f, &mut app)).unwrap();
+
+    let rendered = rendered_lines(&terminal).join("\n").replace(' ', "");
+    assert!(
+        rendered.contains("repo一覧を取り直し中"),
+        "retry notice title should be visible: {rendered}"
+    );
+    assert!(
+        rendered.contains("1/3回目") && rendered.contains("HTTP502"),
+        "retry notice should show attempt and cause: {rendered}"
+    );
+}
